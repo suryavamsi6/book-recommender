@@ -1,20 +1,22 @@
 import { Book, Recommendation } from './types';
+import { prisma } from '@/lib/db';
 
-// A small mock database of books to recommend from
-const BOOK_DATABASE: Book[] = [
-  { title: 'Project Hail Mary', author: 'Andy Weir', genres: ['Science Fiction'], status: 'want-to-read' },
-  { title: 'Dune', author: 'Frank Herbert', genres: ['Science Fiction'], status: 'want-to-read' },
-  { title: 'The Midnight Library', author: 'Matt Haig', genres: ['Fiction', 'Fantasy'], status: 'want-to-read' },
-  { title: 'Atomic Habits', author: 'James Clear', genres: ['Self Help'], status: 'want-to-read' },
-  { title: 'Thinking, Fast and Slow', author: 'Daniel Kahneman', genres: ['Psychology', 'Non-fiction'], status: 'want-to-read' },
-  { title: 'The Silent Patient', author: 'Alex Michaelides', genres: ['Thriller', 'Mystery'], status: 'want-to-read' },
-  { title: 'Educated', author: 'Tara Westover', genres: ['Memoir', 'Non-fiction'], status: 'want-to-read' },
-  { title: '1984', author: 'George Orwell', genres: ['Science Fiction', 'Classic'], status: 'want-to-read' },
-  { title: 'The Great Gatsby', author: 'F. Scott Fitzgerald', genres: ['Classic', 'Fiction'], status: 'want-to-read' },
-  { title: 'Sapiens', author: 'Yuval Noah Harari', genres: ['History', 'Non-fiction'], status: 'want-to-read' },
-];
+async function fetchCoverUrl(title: string, author: string): Promise<string | null> {
+  try {
+    const query = encodeURIComponent(`${title} ${author}`);
+    const response = await fetch(`https://openlibrary.org/search.json?q=${query}&limit=1`);
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (data.docs && data.docs.length > 0 && data.docs[0].cover_i) {
+      return `https://covers.openlibrary.org/b/id/${data.docs[0].cover_i}-M.jpg`;
+    }
+  } catch (error) {
+    console.error(`Failed to fetch cover for ${title}`, error);
+  }
+  return null;
+}
 
-export function generateRecommendations(userBooks: Book[]): Recommendation[] {
+export async function generateRecommendations(userBooks: Book[]): Promise<Recommendation[]> {
   const userGenres = new Set<string>();
   const userAuthors = new Set<string>();
   const readTitles = new Set<string>();
@@ -22,14 +24,17 @@ export function generateRecommendations(userBooks: Book[]): Recommendation[] {
   // Analyze user preferences
   userBooks.forEach(book => {
     readTitles.add(book.title.toLowerCase());
-    if (book.status === 'read' || book.rating && book.rating >= 4) {
+    if (book.status === 'read' || (book.rating && book.rating >= 4)) {
       if (book.author) userAuthors.add(book.author);
       if (book.genres) book.genres.forEach(g => userGenres.add(g));
     }
   });
 
+  // Fetch candidate books from DB
+  const allBooks = await prisma.book.findMany();
+
   // Score candidate books
-  const recommendations: Recommendation[] = BOOK_DATABASE
+  const recommendations = allBooks
     .filter(book => !readTitles.has(book.title.toLowerCase())) // Don't recommend books already read
     .map(book => {
       let score = 0;
@@ -42,7 +47,9 @@ export function generateRecommendations(userBooks: Book[]): Recommendation[] {
       }
 
       // Genre match (medium weight)
-      const matchingGenres = book.genres?.filter(g => userGenres.has(g)) || [];
+      const bookGenres = book.genres ? book.genres.split(',').map(g => g.trim()) : [];
+      const matchingGenres = bookGenres.filter(g => userGenres.has(g));
+      
       if (matchingGenres.length > 0) {
         score += 0.2 * matchingGenres.length;
         if (!reason) reason = `Because you read ${matchingGenres[0]} books`;
@@ -53,10 +60,35 @@ export function generateRecommendations(userBooks: Book[]): Recommendation[] {
 
       if (!reason) reason = 'Recommended based on popular books';
 
-      return { ...book, score, reason };
+      return {
+        ...book,
+        status: book.status as 'read' | 'want-to-read' | 'currently-reading',
+        genres: bookGenres,
+        score,
+        reason,
+        coverUrl: book.coverUrl || undefined, // Ensure correct type mapping
+        rating: book.rating || undefined, // Convert null to undefined
+        id: book.id,
+      };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, 5); // Return top 5
 
-  return recommendations;
+  // Fetch covers for recommendations if missing
+  const enrichedRecommendations = await Promise.all(recommendations.map(async (rec) => {
+    if (!rec.coverUrl && rec.id) {
+      const coverUrl = await fetchCoverUrl(rec.title, rec.author);
+      if (coverUrl) {
+        // Update DB asynchronously
+        await prisma.book.update({
+          where: { id: rec.id },
+          data: { coverUrl },
+        });
+        return { ...rec, coverUrl };
+      }
+    }
+    return rec;
+  }));
+
+  return enrichedRecommendations;
 }

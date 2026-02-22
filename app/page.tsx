@@ -93,33 +93,46 @@ export default function Home() {
                   key={index}
                   className="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-md hover:shadow-lg transition-shadow border border-gray-100 dark:border-gray-700"
                 >
-                  <div className="flex justify-between items-start mb-2">
-                    <h3 className="text-xl font-bold text-gray-900 dark:text-white line-clamp-1">
-                      {book.title}
-                    </h3>
-                    <span className="px-2 py-1 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 text-xs font-bold rounded-full">
-                      {(book.score * 100).toFixed(0)}% Match
-                    </span>
-                  </div>
-                  <p className="text-gray-600 dark:text-gray-300 mb-4 font-medium">
-                    by {book.author}
-                  </p>
-                  
-                  <div className="mb-4">
-                    <p className="text-sm text-gray-500 dark:text-gray-400 italic">
-                      "{book.reason}"
-                    </p>
-                  </div>
+                  <div className="flex gap-4">
+                    {book.coverUrl && (
+                      <div className="flex-shrink-0 w-24 h-36 bg-gray-200 dark:bg-gray-700 rounded-md overflow-hidden">
+                        <img
+                          src={book.coverUrl}
+                          alt={`Cover of ${book.title}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="flex-1">
+                      <div className="flex justify-between items-start mb-2">
+                        <h3 className="text-xl font-bold text-gray-900 dark:text-white line-clamp-2">
+                          {book.title}
+                        </h3>
+                        <span className="px-2 py-1 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 text-xs font-bold rounded-full whitespace-nowrap ml-2">
+                          {(book.score * 100).toFixed(0)}% Match
+                        </span>
+                      </div>
+                      <p className="text-gray-600 dark:text-gray-300 mb-4 font-medium">
+                        by {book.author}
+                      </p>
+                      
+                      <div className="mb-4">
+                        <p className="text-sm text-gray-500 dark:text-gray-400 italic">
+                          "{book.reason}"
+                        </p>
+                      </div>
 
-                  <div className="flex flex-wrap gap-2 mt-auto">
-                    {book.genres?.map((genre, i) => (
-                      <span
-                        key={i}
-                        className="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs rounded-md"
-                      >
-                        {genre}
-                      </span>
-                    ))}
+                      <div className="flex flex-wrap gap-2 mt-auto">
+                        {book.genres?.map((genre, i) => (
+                          <span
+                            key={i}
+                            className="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-xs rounded-md"
+                          >
+                            {genre}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}

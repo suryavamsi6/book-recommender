@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     const userBooks = parseHardcoverExport(text);
     
     // Generate recommendations based on the parsed books
-    const recommendations = generateRecommendations(userBooks);
+    const recommendations = await generateRecommendations(userBooks);
 
     return NextResponse.json({ 
       userBooks: userBooks.slice(0, 10), // Limit returned books for performance/display
